@@ -19,16 +19,20 @@ library Initializable {
         }
     }
 
-    /// @dev Checks if the initializable flag is set in the transient storage slot, reverts with NotInitializable if not
-    function requireInitializable() internal view {
+    /// @dev Requires the initializable flag to be set, then clears it. Reverts with NotInitializable if unset.
+    /// @dev Clearing the flag makes it single-use: the flag is raised once by the NexusProxy constructor, so
+    /// only the first initialization within the deployment transaction is accepted. Any subsequent call in the
+    /// same transaction reads a cleared flag and reverts.
+    function requireInitializable() internal {
         bytes32 slot = INIT_SLOT;
-        // Load the current value from the slot, revert if 0
+        // Load the current value from the slot, revert if 0, otherwise consume it
         assembly {
             let isInitializable := tload(slot)
             if iszero(isInitializable) {
                 mstore(0x0, 0xaed59595) // NotInitializable()
                 revert(0x1c, 0x04)
             }
+            tstore(slot, 0)
         }
     }
 }
