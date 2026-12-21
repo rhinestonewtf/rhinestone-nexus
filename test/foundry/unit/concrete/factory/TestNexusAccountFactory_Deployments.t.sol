@@ -3,6 +3,7 @@ pragma solidity ^0.8.27;
 
 import "../../../utils/NexusTest_Base.t.sol";
 import { NexusProxy } from "../../../../../contracts/utils/NexusProxy.sol";
+import { Initializable } from "../../../../../contracts/lib/Initializable.sol";
 
 /// @title TestNexusAccountFactory_Deployments
 /// @notice Tests for deploying accounts using the NexusAccountFactory.
@@ -112,7 +113,9 @@ contract TestNexusAccountFactory_Deployments is NexusTest_Base {
         address payable firstAccountAddress = FACTORY.createAccount(_initData, salt);
 
         vm.prank(user.addr); // Even owner cannot reinitialize the account
-        vm.expectRevert(NexusInitializationFailed.selector);
+        // The transient initializable flag is consumed by the first initialization, so a second
+        // initialization in the same transaction is rejected up-front rather than reaching the bootstrap.
+        vm.expectRevert(Initializable.NotInitializable.selector);
         INexus(firstAccountAddress).initializeAccount(_initData);
     }
 
