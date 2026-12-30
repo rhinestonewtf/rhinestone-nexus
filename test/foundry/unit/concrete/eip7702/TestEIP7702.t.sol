@@ -578,6 +578,64 @@ contract TestEIP7702 is NexusTest_Base {
         this.hashInitData(packedData3, address(ACCOUNT_IMPLEMENTATION));
     }
 
+    function test_hash_revertsWhenChainIdsSizeOverflows() public {
+        uint256 unsupportedChainId = block.chainid + 1;
+        bytes memory actualInitData = abi.encodePacked(uint256(0), _getInitData());
+        bytes memory packedData = abi.encodePacked(uint256(1), uint256(1) | (uint256(1) << 251), unsupportedChainId, actualInitData);
+
+        vm.expectRevert(InitializeLib.ChainIndexOutOfBounds.selector);
+        this.hashInitData(packedData, address(ACCOUNT_IMPLEMENTATION));
+    }
+
+    function test_hash_revertsWhenChainIdsLengthExceedsData() public {
+        bytes memory packedData = abi.encodePacked(uint256(0), uint256(2), uint256(0), new bytes(31));
+
+        vm.expectRevert(InitializeLib.ChainIndexOutOfBounds.selector);
+        this.hashInitData(packedData, address(ACCOUNT_IMPLEMENTATION));
+    }
+
+    function test_hash_revertsWhenDataShorterThanHeader() public {
+        bytes memory packedData = abi.encodePacked(uint256(0), uint248(1));
+        assertEq(packedData.length, 63);
+
+        vm.expectRevert(InitializeLib.ChainIndexOutOfBounds.selector);
+        this.hashInitData(packedData, address(ACCOUNT_IMPLEMENTATION));
+    }
+
+    function test_hash_emptyInitData() public view {
+        bytes memory packedData = abi.encodePacked(uint256(1), uint256(2), uint256(1), block.chainid);
+
+        (bytes32 packedHash, bytes memory packedInitData) = this.hashInitData(packedData, address(ACCOUNT_IMPLEMENTATION));
+
+        bytes32 chainIdsHash = keccak256(abi.encodePacked(uint256(1), block.chainid));
+        assertEq(packedInitData.length, 0);
+        assertEq(
+            packedHash, keccak256(abi.encode(InitializeLib.INITIALIZE_TYPEHASH, address(ACCOUNT_IMPLEMENTATION), chainIdsHash, keccak256(""))), "Hash mismatch"
+        );
+    }
+
+    function testFuzz_hash_matchesSolidity(
+        uint256[] memory chainIds,
+        uint256 chainIdIndex,
+        bool anyChain,
+        bytes memory actualInitData,
+        address nexus
+    )
+        public
+        view
+    {
+        vm.assume(chainIds.length > 0);
+        chainIdIndex = bound(chainIdIndex, 0, chainIds.length - 1);
+        chainIds[chainIdIndex] = anyChain ? 0 : block.chainid;
+
+        bytes memory packedData = abi.encodePacked(chainIdIndex, chainIds.length, chainIds, actualInitData);
+        (bytes32 packedHash, bytes memory packedInitData) = this.hashInitData(packedData, nexus);
+
+        bytes32 chainIdsHash = keccak256(abi.encodePacked(chainIds));
+        assertEq(packedInitData, actualInitData, "Init data mismatch");
+        assertEq(packedHash, keccak256(abi.encode(InitializeLib.INITIALIZE_TYPEHASH, nexus, chainIdsHash, keccak256(actualInitData))), "Hash mismatch");
+    }
+
     function test_gasComparisonPackedVsAbiEncode() public {
         bytes memory actualInitData = _getInitData();
 

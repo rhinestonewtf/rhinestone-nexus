@@ -41,6 +41,12 @@ library InitializeLib {
             let chainIdIndex := calldataload(data.offset)
             let chainIdsLength := calldataload(add(data.offset, 0x20))
 
+            // Validate chainIds fit within data
+            if or(lt(data.length, 0x40), gt(chainIdsLength, shr(5, sub(data.length, 0x40)))) {
+                mstore(0x00, 0x28cad507) // ChainIndexOutOfBounds()
+                revert(0x1c, 0x04)
+            }
+
             // Calculate where chainIds start in calldata
             let chainIdsStart := add(data.offset, 0x40)
             let chainIdsSize := mul(chainIdsLength, 0x20)
